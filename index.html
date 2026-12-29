@@ -367,7 +367,7 @@ function lista(){
  $('lst').innerHTML=h||'<div class="c" style="text-align:center"><p>Nenhum lançamento com esses filtros.</p><button class="s" data-limpa style="margin-top:10px">Limpar filtros</button></div>';$('mais').hidden=n<lim;
 }
 const ESS=['Mercado','Transporte','Carro','Moradia','Contas de casa','Saúde','Educação','Taxas e juros','Empréstimos','Impostos','Família'],CEGO=['Pix e transferências','Outros'];
-function media(){const m0=hoje().slice(0,7),ms=[1,2,3].map(i=>mAdd(m0,-i)).filter(m=>T.some(t=>t.d.startsWith(m))),n=ms.length||1,rn=S.cfg.renda,f=q=>ms.reduce((s,m)=>s+soma(T,t=>t.d.startsWith(m)&&q(t)),0)/n;return{n:ms.length,e:rn?Math.min(f(t=>t.k==='Renda'),rn+extraBase()):f(t=>t.k==='Renda'),s:-f(t=>t.g),ess:-f(t=>t.g&&(t.fx||ESS.includes(t.k))),ceg:-f(t=>t.g&&!t.fx&&CEGO.includes(t.k))}}
+function media(){const m0=hoje().slice(0,7),ms=[1,2,3].map(i=>mAdd(m0,-i)).filter(m=>T.some(t=>t.d.startsWith(m))),n=ms.length||1,rn=S.cfg.renda,f=q=>ms.reduce((s,m)=>s+soma(T,t=>t.d.startsWith(m)&&q(t)),0)/n;return{n:ms.length,e:rn?Math.min(f(t=>t.k==='Renda'),rn+(S.cfg.pl?S.cfg.pl.ex:extraBase())):f(t=>t.k==='Renda'),s:-f(t=>t.g),ess:-f(t=>t.g&&(t.fx||ESS.includes(t.k))),ceg:-f(t=>t.g&&!t.fx&&CEGO.includes(t.k))}}
 function etapas(){
  const h=hoje(),m=media(),o=orc(),q=k=>S.contas.filter(c=>c.tipo===k).reduce((s,c)=>s+c.saldo,0),cart=q('CREDIT'),lim=S.contas.reduce((s,c)=>s+(c.tipo==='CREDIT'?c.limite||0:0),0),liq=Math.max(0,q('BANK')+q('INVEST')-cart);
  const fv=(demo?[]:S.fat||[]).find(f=>dd(f.vence,h)<=0&&dd(f.vence,h)>=-20&&!fatPaga(f)),mx=T.filter(t=>dd(h,t.d)<60&&dd(h,t.d)>=0),jur=-soma(mx,t=>t.k==='Taxas e juros'),tx=T.filter(t=>t.d.startsWith(h.slice(0,7))&&t.taxa>0).reduce((s,t)=>s+t.taxa,0),ess=Math.max(m.ess,o.fix),falta=m.s-m.e;
@@ -761,6 +761,7 @@ $('pon-x').onclick=()=>{QTM.desliga();pintaPonte();toast('Desligado. Seus dados 
 $('bk-s').onclick=()=>QTM.copia().catch(()=>toast('Não deu para guardar a cópia.'));
 $('bk-e').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{location.hash=await QTM.traz(f)?'simular':'hoje';location.reload()}catch(x){toast(x.message&&!/JSON/.test(x.message)?x.message:'Este arquivo não é uma cópia do Quantum.')}e.target.value=''};
 addEventListener('quantum-novo',()=>buscaBancos());
+addEventListener('quantum-plano',()=>setTimeout(()=>toast('Seu plano novo já está em Plano.'),600));
 rota();tela();inicia();
 }
 </script>
