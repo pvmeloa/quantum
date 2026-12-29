@@ -21,16 +21,19 @@ async function chama(f,url=ls.g('url'),chave=ls.g('chave'),mais={}){
  if(j.erro)throw{code:'ponte',message:j.erro};return j}
 const chaveTx=t=>[t.date.slice(0,10),t.type,Math.round(Math.abs(t.amountInAccountCurrency??t.amount)*100),(t.description||'').toLowerCase().replace(/\s+/g,' ').trim()].join('|');
 // junta o que veio agora com o histórico; se o banco trocou os códigos, leva junto as categorias já escolhidas
+// muda quando o app aprende a aplicar o plano de outro jeito: refaz o que uma versão antiga deixou pela metade
+const REGRA='3 ';
 const poePlano=(c,p)=>{const jt=(k,v,ig)=>{c[k]=c[k]||[];(v||[]).forEach(x=>{if(!c[k].some(y=>ig(x,y)))c[k].push(x)})},mf=(x,y)=>x.id===y.id||x.chave===y.chave&&x.valor===y.valor,do_=[...(p.fixos||[]),...(p.maisFixos||[])];
  // o plano pode trocar contas fixas soltas por uma só
  const nn=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();if(p.tira){c.fixos=(c.fixos||[]).filter(f=>!p.tira.includes(nn(f.nome)));c.pltira=p.id}
  // conta fixa que já era do dono do aparelho sai de Contas de casa, para o total não passar do teto
  const dele=(c.fixos||[]).filter(y=>!do_.some(x=>mf(x,y))).reduce((a,f)=>a+f.valor,0);
  c.pl=JSON.parse(JSON.stringify(p.pl));c.lim={...p.lim};const K='Contas de casa',w=c.pl.cat;if(dele&&w?.[K]){const r=w[K]-dele;w[K]=r<1000?0:r;if(w[K])c.lim[K]=w[K];else delete c.lim[K]}
+ if(p.troca)c.fixos=(c.fixos||[]).map(f=>p.troca.includes(f.id)&&do_.find(x=>x.id===f.id)||f);
  jt('fixos',do_,mf);jt('regras',p.regras,(x,y)=>x.txt===y.txt&&x.s===y.s&&x.v===y.v);jt('pulo',p.pulo,(x,y)=>x===y);c.quit={...p.quit,...c.quit};
- c.metas=c.metas||[];(p.metas||[]).forEach(m=>{const g=c.metas.find(y=>y.id!==m.id&&nn(y.nome)===nn(m.nome));if(g){const x=c.metas.find(y=>y.id===m.id);if(x){g.tem+=x.tem||0;c.metas=c.metas.filter(y=>y!==x)}return}const i=c.metas.findIndex(y=>y.id===m.id);if(i<0)c.metas.push(m);else c.metas[i]={...c.metas[i],ate:m.ate}});if(p.id)c.plid=c.plfx=p.id};
+ c.metas=c.metas||[];(p.metas||[]).forEach(m=>{const g=c.metas.find(y=>y.id!==m.id&&nn(y.nome)===nn(m.nome));if(g){const x=c.metas.find(y=>y.id===m.id);if(x){g.tem+=x.tem||0;c.metas=c.metas.filter(y=>y!==x)}return}const i=c.metas.findIndex(y=>y.id===m.id);if(i<0)c.metas.push(m);else c.metas[i]={...c.metas[i],ate:m.ate}});if(p.id){c.plid=c.plfx=p.id;c.plrg=REGRA+p.id}};
 // plano deixado na ponte do dono: entra uma vez só; o que ele mudar depois no aparelho vale
-async function planoNovo(p){if(!p?.id||!p.pl)return;const c=JSON.parse(docs.cfg||'{}');if(c.plid===p.id&&c.plfx===p.id&&(!p.tira||c.pltira===p.id))return;if(!c.renda&&p.renda)c.renda=p.renda;if(!c.renda)return;poePlano(c,p);await muda(n=>{n.cfg=JSON.stringify({meta:0,regras:[],...c});if(p.ov)n.ov=JSON.stringify({...p.ov,...JSON.parse(n.ov||'{}')})});dispatchEvent(new Event('quantum-plano'))}
+async function planoNovo(p){if(!p?.id||!p.pl)return;const c=JSON.parse(docs.cfg||'{}');if(c.plid===p.id&&c.plrg===REGRA+p.id)return;if(!c.renda&&p.renda)c.renda=p.renda;if(!c.renda)return;poePlano(c,p);await muda(n=>{n.cfg=JSON.stringify({meta:0,regras:[],...c});if(p.ov)n.ov=JSON.stringify({...p.ov,...JSON.parse(n.ov||'{}')})});dispatchEvent(new Event('quantum-plano'))}
 async function junta(novo){
  const ant=snap?.tx||[],contas=new Set(novo.accounts.map(a=>a.id)),bancos=new Set(novo.accounts.map(a=>a.institution)),velhaConta=Object.fromEntries((snap?.accounts||[]).map(a=>[a.id,a])),troca={};
  const equivale=t=>{const a=velhaConta[t.accountId];if(contas.has(t.accountId)||!a||!bancos.has(a.institution))return t.accountId;return novo.accounts.find(x=>x.institution===a.institution&&x.type===a.type)?.id||t.accountId};
@@ -41,7 +44,7 @@ async function junta(novo){
  if(Object.keys(troca).length&&(docs.ov||docs.cfg))await muda(n=>{if(n.ov){const o=JSON.parse(n.ov);n.ov=JSON.stringify(Object.fromEntries(Object.entries(o).map(([k,v])=>[troca[k]||k,v])))}if(n.cfg){const c=JSON.parse(n.cfg);if(c.pulo){c.pulo=c.pulo.map(k=>troca[k]||k);n.cfg=JSON.stringify(c)}}});
  await planoNovo(novo.plano);
 }
-const VER='36da5ab2f3'; // mudou a versão: busca na hora, para pegar o que a antiga não sabia ler
+const VER='1d5a98b306'; // mudou a versão: busca na hora, para pegar o que a antiga não sabia ler
 let falha='',indo=null;const busca=()=>indo??=chama('dados').then(junta).then(()=>ls.s('ver',VER)).finally(()=>indo=null);
 const mcp={async callTool(sv,tool,i={},o={}){await carga;const quer=o.cache?.refresh,liga=URLOK.test(ls.g('url'))&&ls.g('chave');
  if(quer||!snap){if(liga){falha='';await busca().catch(e=>{falha=e.message||'';if(!snap||quer&&e.code!=='rede')throw e})}else if(!snap)throw{code:'server_not_connected'}}
