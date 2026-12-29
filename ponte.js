@@ -57,7 +57,7 @@ window.QTM={falha:()=>falha,temIA:()=>!!ls.g('ia')&&QTM.ligada(),ia:m=>chama('ia
  async traz(arq){const x=JSON.parse(await arq.text());if(x.quantum===1&&x.plano){await carga;const c=JSON.parse(docs.cfg||'{}');if(!c.renda)throw{message:'Traga primeiro a sua cópia, depois o plano.'};poePlano(c,x.plano);await poe('docs',{...docs,cfg:JSON.stringify(c)});return'plano'}if(x.quantum!==1||typeof x.docs!=='object')throw{message:'Este arquivo não é uma cópia do Quantum.'};await carga;await poe('docs',x.docs);if(x.snap)await poe('snap',x.snap)}};
 if('serviceWorker'in navigator&&/^https?:/.test(location.protocol)){const sw=navigator.serviceWorker,tinha=!!sw.controller;let ja=0,ult=0;
  // versão nova: confere ao abrir e ao voltar para o app, e troca sozinha quando ninguém está digitando
- const troca=()=>{if(ja)return;if(document.querySelector('dialog[open]')||/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName||''))return setTimeout(troca,4000);ja=1;location.reload()};
+ const troca=()=>{if(ja)return;if(document.querySelector('dialog[open],#pg')||/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName||''))return setTimeout(troca,4000);ja=1;location.reload()};
  if(tinha)sw.addEventListener('controllerchange',troca);
  sw.register('sw.js',{updateViaCache:'none'}).then(r=>{const ve=()=>{if(document.visibilityState==='visible'&&Date.now()-ult>6e4){ult=Date.now();r.update().catch(()=>{})}};ve();document.addEventListener('visibilitychange',ve);setInterval(ve,6e5)}).catch(()=>{})}
 })();
