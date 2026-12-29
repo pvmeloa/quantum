@@ -21,9 +21,9 @@ async function chama(f,url=ls.g('url'),chave=ls.g('chave'),mais={}){
  if(j.erro)throw{code:'ponte',message:j.erro};return j}
 const chaveTx=t=>[t.date.slice(0,10),t.type,Math.round(Math.abs(t.amountInAccountCurrency??t.amount)*100),(t.description||'').toLowerCase().replace(/\s+/g,' ').trim()].join('|');
 // junta o que veio agora com o histórico; se o banco trocou os códigos, leva junto as categorias já escolhidas
-const poePlano=(c,p)=>{c.pl=p.pl;c.lim=p.lim;c.metas=c.metas||[];(p.metas||[]).forEach(m=>{const i=c.metas.findIndex(y=>y.id===m.id);if(i<0)c.metas.push(m);else c.metas[i]={...c.metas[i],ate:m.ate}});if(p.id)c.plid=p.id};
+const poePlano=(c,p)=>{c.pl=p.pl;c.lim=p.lim;c.fixos=c.fixos||[];(p.maisFixos||[]).forEach(f=>{if(!c.fixos.some(y=>y.id===f.id))c.fixos.push(f)});c.metas=c.metas||[];(p.metas||[]).forEach(m=>{const i=c.metas.findIndex(y=>y.id===m.id);if(i<0)c.metas.push(m);else c.metas[i]={...c.metas[i],ate:m.ate}});if(p.id)c.plid=c.plfx=p.id};
 // plano deixado na ponte do dono: entra uma vez só; o que ele mudar depois no aparelho vale
-async function planoNovo(p){if(!p?.id||!p.pl)return;const c=JSON.parse(docs.cfg||'{}');if(c.plid===p.id)return;if(!c.renda&&p.renda)c.renda=p.renda;if(!(c.fixos||[]).length&&p.fixos)c.fixos=p.fixos;if(!c.renda)return;poePlano(c,p);await muda(n=>n.cfg=JSON.stringify({meta:0,regras:[],...c}));dispatchEvent(new Event('quantum-plano'))}
+async function planoNovo(p){if(!p?.id||!p.pl)return;const c=JSON.parse(docs.cfg||'{}');if(c.plid===p.id&&c.plfx===p.id)return;if(!c.renda&&p.renda)c.renda=p.renda;if(!(c.fixos||[]).length&&p.fixos)c.fixos=p.fixos;if(!c.renda)return;poePlano(c,p);await muda(n=>n.cfg=JSON.stringify({meta:0,regras:[],...c}));dispatchEvent(new Event('quantum-plano'))}
 async function junta(novo){
  const ant=snap?.tx||[],contas=new Set(novo.accounts.map(a=>a.id)),bancos=new Set(novo.accounts.map(a=>a.institution)),velhaConta=Object.fromEntries((snap?.accounts||[]).map(a=>[a.id,a])),troca={};
  const equivale=t=>{const a=velhaConta[t.accountId];if(contas.has(t.accountId)||!a||!bancos.has(a.institution))return t.accountId;return novo.accounts.find(x=>x.institution===a.institution&&x.type===a.type)?.id||t.accountId};
