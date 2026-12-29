@@ -633,7 +633,7 @@ function plMetas(L){let s=0;return(S.cfg.metas||[]).filter(x=>x.tem<x.alvo).map(
 // divide o teto: conta essencial cai no máximo 10%, o resto divide o que sobra
 function plCats(pode){const m0=hoje().slice(0,7),ms=[1,2,3].map(i=>mAdd(m0,-i)).filter(m=>T.some(t=>t.d.startsWith(m)));if(!ms.length)return[];
  const A=GASTO.filter(k=>!NCT.includes(k)).map(k=>({k,v:-soma(T,t=>t.g&&!t.fx&&t.k===k&&ms.some(m=>t.d.startsWith(m)))/ms.length})).filter(x=>x.v>0),es=x=>ESS.includes(x.k),alvo=pode-fixas(),E0=A.filter(es).reduce((s,x)=>s+x.v,0),N0=A.filter(x=>!es(x)).reduce((s,x)=>s+x.v,0),tt=E0+N0;
- if(alvo<=0||!tt)return[];const fe=tt<=alvo?1:Math.min(.9,alvo/tt*1.6),fn=tt<=alvo?1:Math.max(0,(alvo-E0*fe)/(N0||1)),B=A.map(x=>({...x,n:Math.floor(x.v*(es(x)?fe:fn)/1000)*1000})).sort((a,b)=>b.v-a.v),G=B.filter(x=>x.v>=9000).slice(0,8),r=B.filter(x=>!G.includes(x));
+ if(alvo<=0||!tt)return[];const fe=tt<=alvo?1:Math.min(.9,alvo/tt*1.6),fn=tt<=alvo?1:Math.max(0,(alvo-E0*fe)/(N0||1)),w=S.cfg.pl?.cat,wt=w?Object.values(w).reduce((s,x)=>s+x,0):0,B=A.map(x=>({...x,n:wt?Math.floor((w[x.k]||0)/wt*alvo/1000)*1000:Math.floor(x.v*(es(x)?fe:fn)/1000)*1000})).sort((a,b)=>b.v-a.v),G=B.filter(x=>wt?w[x.k]:x.v>=9000).slice(0,8),r=B.filter(x=>!G.includes(x));
  if(r.length)G.push({k:'Outros',nome:'Todo o resto',v:r.reduce((s,x)=>s+x.v,0),n:Math.max(0,alvo-G.reduce((s,x)=>s+x.n,0)),z:1});return G}
 const feito=()=>{try{return JSON.parse(localStorage.getItem('pagodia')||'{}')}catch{return{}}};
 function pintaPlano(){
@@ -759,7 +759,7 @@ $('cinst').hidden=matchMedia('(display-mode: standalone)').matches||navigator.st
 $('fpon').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;b.textContent='Buscando no banco…';try{await QTM.liga($('pon-u').value,$('pon-k').value);$('fpon').reset();pintaPonte();P.est='ok';await buscaBancos();toast('Ligado ao banco.')}catch(x){toast(x.message||'Não deu para ligar. Tente de novo.')}b.disabled=false;b.textContent='Ligar'};
 $('pon-x').onclick=()=>{QTM.desliga();pintaPonte();toast('Desligado. Seus dados continuam aqui.')};
 $('bk-s').onclick=()=>QTM.copia().catch(()=>toast('Não deu para guardar a cópia.'));
-$('bk-e').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{await QTM.traz(f);location.hash='hoje';location.reload()}catch(x){toast(x.message&&!/JSON/.test(x.message)?x.message:'Este arquivo não é uma cópia do Quantum.')}e.target.value=''};
+$('bk-e').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{location.hash=await QTM.traz(f)?'simular':'hoje';location.reload()}catch(x){toast(x.message&&!/JSON/.test(x.message)?x.message:'Este arquivo não é uma cópia do Quantum.')}e.target.value=''};
 addEventListener('quantum-novo',()=>buscaBancos());
 rota();tela();inicia();
 }
