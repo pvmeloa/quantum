@@ -44,7 +44,7 @@ async function junta(novo){
  if(Object.keys(troca).length&&(docs.ov||docs.cfg))await muda(n=>{if(n.ov){const o=JSON.parse(n.ov);n.ov=JSON.stringify(Object.fromEntries(Object.entries(o).map(([k,v])=>[troca[k]||k,v])))}if(n.cfg){const c=JSON.parse(n.cfg);if(c.pulo){c.pulo=c.pulo.map(k=>troca[k]||k);n.cfg=JSON.stringify(c)}}});
  await planoNovo(novo.plano);
 }
-const VER='d0ec3d5a53'; // mudou a versão: busca na hora, para pegar o que a antiga não sabia ler
+const VER='0948d9bd78'; // mudou a versão: busca na hora, para pegar o que a antiga não sabia ler
 let falha='',indo=null;const busca=()=>indo??=chama('dados').then(junta).then(()=>ls.s('ver',VER)).finally(()=>indo=null);
 const mcp={async callTool(sv,tool,i={},o={}){await carga;const quer=o.cache?.refresh,liga=URLOK.test(ls.g('url'))&&ls.g('chave');
  if(quer||!snap){if(liga){falha='';await busca().catch(e=>{falha=e.message||'';if(!snap||quer&&e.code!=='rede')throw e})}else if(!snap)throw{code:'server_not_connected'}}
@@ -57,6 +57,7 @@ window.claude={use:async n=>caps[n]||null};
 window.QTM={falha:()=>falha,temIA:()=>!!ls.g('ia')&&QTM.ligada(),ia:m=>chama('ia',undefined,undefined,m),
  ligada:()=>URLOK.test(ls.g('url'))&&!!ls.g('chave'),
  async liga(url,chave){url=url.trim();chave=chave.trim();if(!URLOK.test(url))throw{message:'O endereço precisa começar com https://script.google.com/macros/s/ e terminar em /exec.'};await carga;const n=await chama('dados',url,chave);ls.s('url',url);ls.s('chave',chave);await junta(n)},
+ marcas:a=>chama('marcas',undefined,undefined,{a}),
  desliga(){ls.s('url');ls.s('chave');ls.s('ia')},
  async copia(){await carga;const d=new Date(),p=n=>String(n).padStart(2,'0');await entrega(`quantum-dados-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}.json`,new Blob([JSON.stringify({quantum:1,docs,snap})],{type:'application/json'}))},
  async traz(arq){const x=JSON.parse(await arq.text());if(x.quantum===1&&x.plano){await carga;const c=JSON.parse(docs.cfg||'{}');if(!c.renda)throw{message:'Traga primeiro a sua cópia, depois o plano.'};poePlano(c,x.plano);await poe('docs',{...docs,cfg:JSON.stringify(c)});return'plano'}if(x.quantum!==1||typeof x.docs!=='object')throw{message:'Este arquivo não é uma cópia do Quantum.'};await carga;await poe('docs',x.docs);if(x.snap)await poe('snap',x.snap)}};
