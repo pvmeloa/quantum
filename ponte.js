@@ -39,10 +39,11 @@ async function junta(novo){
  if(Object.keys(troca).length&&(docs.ov||docs.cfg))await muda(n=>{if(n.ov){const o=JSON.parse(n.ov);n.ov=JSON.stringify(Object.fromEntries(Object.entries(o).map(([k,v])=>[troca[k]||k,v])))}if(n.cfg){const c=JSON.parse(n.cfg);if(c.pulo){c.pulo=c.pulo.map(k=>troca[k]||k);n.cfg=JSON.stringify(c)}}});
  await planoNovo(novo.plano);
 }
-let falha='',indo=null;const busca=()=>indo??=chama('dados').then(junta).finally(()=>indo=null);
+const VER='2026-12-29.1'; // mudou a versão: busca na hora, para pegar o que a antiga não sabia ler
+let falha='',indo=null;const busca=()=>indo??=chama('dados').then(junta).then(()=>ls.s('ver',VER)).finally(()=>indo=null);
 const mcp={async callTool(sv,tool,i={},o={}){await carga;const quer=o.cache?.refresh,liga=URLOK.test(ls.g('url'))&&ls.g('chave');
  if(quer||!snap){if(liga){falha='';await busca().catch(e=>{falha=e.message||'';if(!snap||quer&&e.code!=='rede')throw e})}else if(!snap)throw{code:'server_not_connected'}}
- else if(tool==='list_connections'&&liga&&Date.now()-(snap.em||0)>18e5)busca().then(()=>dispatchEvent(new Event('quantum-novo'))).catch(()=>{});
+ else if(tool==='list_connections'&&liga&&(ls.g('ver')!==VER||Date.now()-(snap.em||0)>18e5))busca().then(()=>dispatchEvent(new Event('quantum-novo'))).catch(()=>{});
  const s=snap;if(tool==='list_connections')return{payload:{connections:s.connections}};if(tool==='get_balances')return{payload:{accounts:s.accounts}};if(tool==='get_credit_cards')return{payload:{creditCards:s.creditCards||[]}};if(tool==='get_investments')return{payload:{investments:s.investments||[]}};
  return{payload:{transactions:s.tx.filter(t=>t.date.slice(0,10)>=i.from&&t.date.slice(0,10)<=i.to).sort((a,b)=>a.date<b.date?1:-1),nextCursor:null}}}};
 async function entrega(nome,blob){const f=new File([blob],nome,{type:blob.type});if(navigator.canShare?.({files:[f]})&&/iPhone|iPad|Android/.test(navigator.userAgent)){try{return await navigator.share({files:[f]})}catch(e){if(e.name==='AbortError')return}}const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nome;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),6e4)}
@@ -54,5 +55,9 @@ window.QTM={falha:()=>falha,temIA:()=>!!ls.g('ia')&&QTM.ligada(),ia:m=>chama('ia
  desliga(){ls.s('url');ls.s('chave');ls.s('ia')},
  async copia(){await carga;const d=new Date(),p=n=>String(n).padStart(2,'0');await entrega(`quantum-dados-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}.json`,new Blob([JSON.stringify({quantum:1,docs,snap})],{type:'application/json'}))},
  async traz(arq){const x=JSON.parse(await arq.text());if(x.quantum===1&&x.plano){await carga;const c=JSON.parse(docs.cfg||'{}');if(!c.renda)throw{message:'Traga primeiro a sua cópia, depois o plano.'};poePlano(c,x.plano);await poe('docs',{...docs,cfg:JSON.stringify(c)});return'plano'}if(x.quantum!==1||typeof x.docs!=='object')throw{message:'Este arquivo não é uma cópia do Quantum.'};await carga;await poe('docs',x.docs);if(x.snap)await poe('snap',x.snap)}};
-if('serviceWorker'in navigator&&/^https?:/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker'in navigator&&/^https?:/.test(location.protocol)){const sw=navigator.serviceWorker,tinha=!!sw.controller;let ja=0,ult=0;
+ // versão nova: confere ao abrir e ao voltar para o app, e troca sozinha quando ninguém está digitando
+ const troca=()=>{if(ja)return;if(document.querySelector('dialog[open]')||/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName||''))return setTimeout(troca,4000);ja=1;location.reload()};
+ if(tinha)sw.addEventListener('controllerchange',troca);
+ sw.register('sw.js',{updateViaCache:'none'}).then(r=>{const ve=()=>{if(document.visibilityState==='visible'&&Date.now()-ult>6e4){ult=Date.now();r.update().catch(()=>{})}};ve();document.addEventListener('visibilitychange',ve);setInterval(ve,6e5)}).catch(()=>{})}
 })();
