@@ -45,7 +45,7 @@ async function junta(novo){
  if(Object.keys(troca).length&&(docs.ov||docs.cfg))await muda(n=>{if(n.ov){const o=JSON.parse(n.ov);n.ov=JSON.stringify(Object.fromEntries(Object.entries(o).map(([k,v])=>[troca[k]||k,v])))}if(n.cfg){const c=JSON.parse(n.cfg);if(c.pulo){c.pulo=c.pulo.map(k=>troca[k]||k);n.cfg=JSON.stringify(c)}}});
  await planoNovo(novo.plano);
 }
-const VER='d5792d7ba6'; // mudou a versão: busca na hora, para pegar o que a antiga não sabia ler
+const VER='8dc0188a87'; // mudou a versão: busca na hora, para pegar o que a antiga não sabia ler
 let falha='',indo=null;const busca=()=>indo??=chama('dados').then(junta).then(()=>ls.s('ver',VER)).finally(()=>indo=null);
 const mcp={async callTool(sv,tool,i={},o={}){await carga;const quer=o.cache?.refresh,liga=URLOK.test(ls.g('url'))&&ls.g('chave');
  if(quer||!snap){if(liga){falha='';await busca().catch(e=>{falha=e.message||'';if(!snap||quer&&e.code!=='rede')throw e})}else if(!snap)throw{code:'server_not_connected'}}
@@ -73,14 +73,28 @@ const sync1=()=>sIndo??=sincroniza().catch(e=>{sErro=e?.message||'Falhou.';dispa
 let pend=0;mexeu=()=>{pend=1;clearTimeout(sT);sT=setTimeout(()=>sIndo?sIndo.then(sync1):sync1(),1800)};
 const viva=()=>{if(document.visibilityState!=='visible'||!URLOK.test(ls.g('url'))||!ls.g('chave'))return;if(pend||Date.now()-sEm>5e4)sync1();if(snap&&Date.now()-(snap.em||0)>18e5&&!indo)busca().then(()=>dispatchEvent(new Event('quantum-novo'))).catch(()=>{})};
 setInterval(viva,6e4);document.addEventListener('visibilitychange',()=>setTimeout(viva,400));addEventListener('online',viva);setTimeout(viva,2500);
+const idPush=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s.endpoint)))].slice(0,6).map(x=>x.toString(16).padStart(2,'0')).join('');
+async function assina(){const{k}=await chama('push',undefined,undefined,{op:'chave'}),b=Uint8Array.from(atob(k.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)),r=await navigator.serviceWorker.ready,pm=r.pushManager,op={userVisibleOnly:true,applicationServerKey:b};
+ let s=await pm.getSubscription();if(s){const v=s.options?.applicationServerKey;if(!v||String(new Uint8Array(v))!==String(b)){await s.unsubscribe();s=null}}s??=await pm.subscribe(op);
+ const i=await idPush(s),velho=(await le('av'))?.i;await chama('push',undefined,undefined,{op:'liga',e:s.endpoint,i,velho,n:/iPhone/.test(navigator.userAgent)?'iPhone':'aparelho'});await poe('av',{u:ls.g('url'),c:ls.g('chave'),i})}
+// o iPhone às vezes troca o endereço de notificação sozinho: ao abrir, liga de novo sem perguntar
+setTimeout(async()=>{try{if(QTM.push.pode()&&QTM.ligada()&&Notification.permission==='granted'&&await le('av')&&!await QTM.push.ligado()){await assina();dispatchEvent(new Event('quantum-sinc'))}}catch{}},9000);
 window.QTM={sinc:()=>({em:sEm,erro:sErro}),sincroniza:sync1,
  convida:()=>sync1().then(()=>{if(sErro)throw{message:sErro};return chama('convite',undefined,undefined,{u:ls.g('url')})}),
  // aparelho novo: troca o convite pela chave e começa com os dados que já estão na ponte
  async entra(h){let x;try{x=JSON.parse(atob(h.replace(/-/g,'+').replace(/_/g,'/')))}catch{}if(!x||!URLOK.test(x.u)||!x.c)throw{message:'Este link não está completo.'};const e=await chama('entra',x.u,'x',{c:x.c}),l=await chama('le',x.u,e.chave,{rev:-1});if(!l.docs?.cfg)throw{message:'O celular ainda não mandou os dados. Abra o Quantum nele e peça outro link.'};await carga;await poe('docs',l.docs);docs=l.docs;sinc={rev:l.rev,base:l.docs};await poe('sinc',sinc);ls.s('url',x.u);ls.s('chave',e.chave);avisa()},falha:()=>falha,temIA:()=>!!ls.g('ia')&&QTM.ligada(),ia:m=>chama('ia',undefined,undefined,m),
  ligada:()=>URLOK.test(ls.g('url'))&&!!ls.g('chave'),
  async liga(url,chave){url=url.trim();chave=chave.trim();if(!URLOK.test(url))throw{message:'O endereço precisa começar com https://script.google.com/macros/s/ e terminar em /exec.'};await carga;const n=await chama('dados',url,chave);ls.s('url',url);ls.s('chave',chave);sinc={rev:-1,base:{}};if(!JSON.parse(docs.cfg||'{}').renda){docs={};await poe('docs',docs)}await sincroniza().catch(()=>{});await junta(n)},
+ // notificação: o aviso chega vazio pelo serviço da Apple ou do Google, e o texto vem da ponte
+ push:{
+  pode:()=>'serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window,
+  async ligado(){if(!this.pode()||Notification.permission!=='granted')return false;const a=await le('av');if(!a)return false;const s=await(await navigator.serviceWorker.ready).pushManager.getSubscription();return!!s&&a.i===await idPush(s)},
+  async liga(){const p=await Notification.requestPermission();if(p!=='granted')throw{code:'nao',message:'O aparelho não deixou. Libere em Ajustes do iPhone > Notificações > Quantum.'};await assina()},
+  teste:async()=>chama('push',undefined,undefined,{op:'teste',i:(await le('av'))?.i}),
+  async desliga(){const a=await le('av');await poe('av',null);try{await(await(await navigator.serviceWorker.ready).pushManager.getSubscription())?.unsubscribe()}catch{}if(a)await chama('push',a.u,a.c,{op:'desliga',i:a.i})},
+  lista:()=>chama('avisos',undefined,undefined,{todos:1}).then(r=>r.n||[])},
  marcas:a=>chama('marcas',undefined,undefined,{a}),
- desliga(){sinc=null;poe('sinc',null);ls.s('url');ls.s('chave');ls.s('ia')},
+ desliga(){QTM.push.desliga().catch(()=>{});sinc=null;poe('sinc',null);ls.s('url');ls.s('chave');ls.s('ia')},
  async copia(){await carga;const d=new Date(),p=n=>String(n).padStart(2,'0');await entrega(`quantum-dados-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}.json`,new Blob([JSON.stringify({quantum:1,docs,snap})],{type:'application/json'}))},
  async traz(arq){const x=JSON.parse(await arq.text());if(x.quantum===1&&x.plano){await carga;const c=JSON.parse(docs.cfg||'{}');if(!c.renda)throw{message:'Traga primeiro a sua cópia, depois o plano.'};poePlano(c,x.plano);await poe('docs',{...docs,cfg:JSON.stringify(c)});return'plano'}if(x.quantum!==1||typeof x.docs!=='object')throw{message:'Este arquivo não é uma cópia do Quantum.'};await carga;await poe('docs',x.docs);if(x.snap)await poe('snap',x.snap)}};
 if('serviceWorker'in navigator&&/^https?:/.test(location.protocol)){const sw=navigator.serviceWorker,tinha=!!sw.controller;let ja=0,ult=0;
