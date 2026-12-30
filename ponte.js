@@ -9,7 +9,8 @@ let docs={},snap=null,ouve=[];
 const carga=Promise.all([le('docs'),le('snap')]).then(([d,s])=>{docs=d||{};snap=s||null});
 try{navigator.storage?.persist?.()}catch{}
 const avisa=()=>{const e={docs:Object.entries(docs).map(([id,j])=>({id,data:()=>({j})})),metadata:{fromCache:false}};ouve.forEach(f=>f(e))};
-const muda=f=>carga.then(()=>{const n={...docs};f(n);return poe('docs',n).then(()=>{docs=n;avisa()})});
+const muda=f=>carga.then(()=>{const n={...docs};f(n);return poe('docs',n).then(()=>{docs=n;avisa();mexeu()})});
+let mexeu=()=>{};
 const db={collection:()=>({onSnapshot(f,erro){ouve.push(f);carga.then(avisa,erro)}}),doc:p=>{const id=p.split('/').pop();return{set:d=>muda(n=>n[id]=d.j),delete:()=>muda(n=>{delete n[id]})}}};
 
 /* ---- ponte ---- */
@@ -44,7 +45,7 @@ async function junta(novo){
  if(Object.keys(troca).length&&(docs.ov||docs.cfg))await muda(n=>{if(n.ov){const o=JSON.parse(n.ov);n.ov=JSON.stringify(Object.fromEntries(Object.entries(o).map(([k,v])=>[troca[k]||k,v])))}if(n.cfg){const c=JSON.parse(n.cfg);if(c.pulo){c.pulo=c.pulo.map(k=>troca[k]||k);n.cfg=JSON.stringify(c)}}});
  await planoNovo(novo.plano);
 }
-const VER='9c34bbf1a6'; // mudou a versão: busca na hora, para pegar o que a antiga não sabia ler
+const VER='654de08ac7'; // mudou a versão: busca na hora, para pegar o que a antiga não sabia ler
 let falha='',indo=null;const busca=()=>indo??=chama('dados').then(junta).then(()=>ls.s('ver',VER)).finally(()=>indo=null);
 const mcp={async callTool(sv,tool,i={},o={}){await carga;const quer=o.cache?.refresh,liga=URLOK.test(ls.g('url'))&&ls.g('chave');
  if(quer||!snap){if(liga){falha='';await busca().catch(e=>{falha=e.message||'';if(!snap||quer&&e.code!=='rede')throw e})}else if(!snap)throw{code:'server_not_connected'}}
@@ -54,11 +55,32 @@ const mcp={async callTool(sv,tool,i={},o={}){await carga;const quer=o.cache?.ref
 async function entrega(nome,blob){const f=new File([blob],nome,{type:blob.type});if(navigator.canShare?.({files:[f]})&&/iPhone|iPad|Android/.test(navigator.userAgent)){try{return await navigator.share({files:[f]})}catch(e){if(e.name==='AbortError')return}}const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nome;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),6e4)}
 const caps={db,mcp,downloads:{save:({filename,data})=>entrega(filename,data)}};
 window.claude={use:async n=>caps[n]||null};
-window.QTM={falha:()=>falha,temIA:()=>!!ls.g('ia')&&QTM.ligada(),ia:m=>chama('ia',undefined,undefined,m),
+/* ---- mesmos dados em todos os seus aparelhos, pela sua ponte: junta o que mudou aqui com o que mudou lá ---- */
+let sinc=null,sT=0,sIndo=null,sEm=0,sErro='';const obj=x=>{try{const o=JSON.parse(x);return o&&typeof o==='object'&&!Array.isArray(o)?o:null}catch{return null}},ig=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+// base = como estava na última vez que os dois ficaram iguais
+function junta3(base,aqui,la){const n={};for(const id of new Set([...Object.keys(aqui),...Object.keys(la)])){const b=base[id],a=aqui[id],l=la[id];
+  if(a===l||a===b){if(l!==undefined)n[id]=l;continue}if(l===b||l===undefined&&b===undefined){if(a!==undefined)n[id]=a;continue}
+  const oa=obj(a),ol=obj(l),ob=obj(b)||{};if(!oa||!ol||id!=='cfg'&&id!=='ov'){if(a!==undefined)n[id]=a;else if(l!==undefined)n[id]=l;continue}
+  const o={...ol};for(const k of new Set([...Object.keys(oa),...Object.keys(ob)]))if(!ig(oa[k],ob[k])){if(oa[k]===undefined)delete o[k];else o[k]=oa[k]}n[id]=JSON.stringify(o)}return n}
+const limpo=d=>Object.fromEntries(Object.entries(d).filter(([k])=>!k.startsWith('i_')));
+async function sincroniza(){if(!URLOK.test(ls.g('url'))||!ls.g('chave')||!navigator.onLine)return;await carga;sinc??=await le('sinc')||{rev:-1,base:{}};
+ for(let i=0;i<4;i++){const r=await chama('le',undefined,undefined,{rev:sinc.rev});/* ponte vazia nunca apaga o que está aqui */if(r.docs&&!r.docs.cfg)sinc={rev:-1,base:{}};const la=r.docs||sinc.base,aqui=limpo(docs),n=junta3(sinc.base,aqui,la);
+  if(!ig(Object.entries(n).sort(),Object.entries(aqui).sort())){const fica=Object.fromEntries(Object.entries(docs).filter(([k])=>k.startsWith('i_'))),t={...fica,...n};if(!ig(limpo(docs),aqui))continue;await poe('docs',t);docs=t;avisa()}
+  if(ig(Object.entries(n).sort(),Object.entries(la).sort())){sinc={rev:r.rev,base:n};await poe('sinc',sinc);break}
+  const g=await chama('grava',undefined,undefined,{rev:r.rev,docs:n});if(g.ok){sinc={rev:g.rev,base:n};await poe('sinc',sinc);break}}
+ sEm=Date.now();sErro='';pend=0;dispatchEvent(new Event('quantum-sinc'))}
+const sync1=()=>sIndo??=sincroniza().catch(e=>{sErro=e?.message||'Falhou.';dispatchEvent(new Event('quantum-sinc'))}).finally(()=>sIndo=null);
+let pend=0;mexeu=()=>{pend=1;clearTimeout(sT);sT=setTimeout(()=>sIndo?sIndo.then(sync1):sync1(),1800)};
+const viva=()=>{if(document.visibilityState!=='visible'||!URLOK.test(ls.g('url'))||!ls.g('chave'))return;if(pend||Date.now()-sEm>5e4)sync1();if(snap&&Date.now()-(snap.em||0)>18e5&&!indo)busca().then(()=>dispatchEvent(new Event('quantum-novo'))).catch(()=>{})};
+setInterval(viva,6e4);document.addEventListener('visibilitychange',()=>setTimeout(viva,400));addEventListener('online',viva);setTimeout(viva,2500);
+window.QTM={sinc:()=>({em:sEm,erro:sErro}),sincroniza:sync1,
+ convida:()=>sync1().then(()=>{if(sErro)throw{message:sErro};return chama('convite',undefined,undefined,{u:ls.g('url')})}),
+ // aparelho novo: troca o convite pela chave e começa com os dados que já estão na ponte
+ async entra(h){let x;try{x=JSON.parse(atob(h.replace(/-/g,'+').replace(/_/g,'/')))}catch{}if(!x||!URLOK.test(x.u)||!x.c)throw{message:'Este link não está completo.'};const e=await chama('entra',x.u,'x',{c:x.c}),l=await chama('le',x.u,e.chave,{rev:-1});if(!l.docs?.cfg)throw{message:'O celular ainda não mandou os dados. Abra o Quantum nele e peça outro link.'};await carga;await poe('docs',l.docs);docs=l.docs;sinc={rev:l.rev,base:l.docs};await poe('sinc',sinc);ls.s('url',x.u);ls.s('chave',e.chave);avisa()},falha:()=>falha,temIA:()=>!!ls.g('ia')&&QTM.ligada(),ia:m=>chama('ia',undefined,undefined,m),
  ligada:()=>URLOK.test(ls.g('url'))&&!!ls.g('chave'),
- async liga(url,chave){url=url.trim();chave=chave.trim();if(!URLOK.test(url))throw{message:'O endereço precisa começar com https://script.google.com/macros/s/ e terminar em /exec.'};await carga;const n=await chama('dados',url,chave);ls.s('url',url);ls.s('chave',chave);await junta(n)},
+ async liga(url,chave){url=url.trim();chave=chave.trim();if(!URLOK.test(url))throw{message:'O endereço precisa começar com https://script.google.com/macros/s/ e terminar em /exec.'};await carga;const n=await chama('dados',url,chave);ls.s('url',url);ls.s('chave',chave);sinc={rev:-1,base:{}};if(!JSON.parse(docs.cfg||'{}').renda){docs={};await poe('docs',docs)}await sincroniza().catch(()=>{});await junta(n)},
  marcas:a=>chama('marcas',undefined,undefined,{a}),
- desliga(){ls.s('url');ls.s('chave');ls.s('ia')},
+ desliga(){sinc=null;poe('sinc',null);ls.s('url');ls.s('chave');ls.s('ia')},
  async copia(){await carga;const d=new Date(),p=n=>String(n).padStart(2,'0');await entrega(`quantum-dados-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}.json`,new Blob([JSON.stringify({quantum:1,docs,snap})],{type:'application/json'}))},
  async traz(arq){const x=JSON.parse(await arq.text());if(x.quantum===1&&x.plano){await carga;const c=JSON.parse(docs.cfg||'{}');if(!c.renda)throw{message:'Traga primeiro a sua cópia, depois o plano.'};poePlano(c,x.plano);await poe('docs',{...docs,cfg:JSON.stringify(c)});return'plano'}if(x.quantum!==1||typeof x.docs!=='object')throw{message:'Este arquivo não é uma cópia do Quantum.'};await carga;await poe('docs',x.docs);if(x.snap)await poe('snap',x.snap)}};
 if('serviceWorker'in navigator&&/^https?:/.test(location.protocol)){const sw=navigator.serviceWorker,tinha=!!sw.controller;let ja=0,ult=0;
